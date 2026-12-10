@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#2a0d0c">
-<title>Photobooth</title>
+<title>BEHOLD.</title>
 <style>
   /* ===== EASY-TWEAK COLORS ===== */
   :root {
@@ -175,7 +175,9 @@
   .welcome-small { font-size: 13px; letter-spacing: 5px; text-transform: uppercase; color: var(--accent-2); }
   .welcome-big { font-size: clamp(42px, 13vw, 62px); line-height: 1; margin: 12px 0 4px; }
   .welcome-line { width: 70px; height: 2px; background: var(--accent-2); margin: 14px 0; }
-  .welcome-event { font-size: 22px; }
+  .welcome-big { letter-spacing: 4px; }
+  .welcome-tagline { font-size: 13px; line-height: 1.7; letter-spacing: 3px; text-transform: uppercase; color: var(--cream); margin-top: 10px; }
+  .welcome-event { font-size: 20px; margin-bottom: 24px; color: var(--muted); font-style: italic; }
   .welcome-sub { font-size: 15px; font-style: italic; color: var(--muted); margin: 6px 0 26px; }
   .btn.big { font-size: 20px; padding: 18px 56px; box-shadow: 0 10px 26px rgba(0,0,0,.4); }
 
@@ -228,11 +230,11 @@
 <!-- ===== WELCOME SCREEN ===== -->
 <section id="welcome" class="screen active">
   <div class="welcome-card">
-    <span class="welcome-small">Welcome to our</span>
-    <h1 class="welcome-big serif">Photobooth</h1>
+    <span class="welcome-small">Welcome to</span>
+    <h1 class="welcome-big serif" id="appName">BEHOLD.</h1>
+    <p class="welcome-tagline" id="appTagline">See the moment. Keep the memory.</p>
     <span class="welcome-line"></span>
     <p class="welcome-event serif" id="welcomeEvent"></p>
-    <p class="welcome-sub serif">Strike a pose &amp; take home a memory</p>
     <button class="btn big" id="welcomeBtn">Let's go!</button>
   </div>
 </section>
@@ -321,11 +323,15 @@
      EASY-TWEAK SETTINGS: change these for your event
      ===================================================== */
   const CONFIG = {
+    appName: "BEHOLD.",
+    tagline: "See the moment. Keep the memory.",
+
     // ===== CLOUDINARY (host copy) =====
     // Fill these in to receive a copy of every strip. Leave empty to turn it off.
     cloudinary: {
-      cloudName: "",      // e.g. "abtanio" (from your Cloudinary dashboard)
-      uploadPreset: ""    // the UNSIGNED upload preset name you created
+      cloudName: "qkzfpx1g",
+      // UNSIGNED upload presets, tried in order until one works
+      uploadPresets: ["2026-Christmas-Party", "ml_default"]
     },
 
     eventName: "Christmas Party 2026",
@@ -408,12 +414,27 @@
   // ===== Fill in event text =====
   document.getElementById("homeTitle").textContent = CONFIG.eventName;
   document.getElementById("homeDate").textContent = CONFIG.eventDate;
-  document.title = CONFIG.eventName + " Photobooth";
+  document.title = CONFIG.appName + " | " + CONFIG.eventName;
+  document.getElementById("appName").textContent = CONFIG.appName;
+  // each sentence of the tagline on its own line
+  const taglineEl = document.getElementById("appTagline");
+  taglineEl.textContent = "";
+  CONFIG.tagline.split(". ").forEach(function (part, i, all) {
+    const line = document.createElement("span");
+    line.style.display = "block";
+    if (i < all.length - 1) {
+      line.textContent = part + ".";
+    } else {
+      line.textContent = part;
+    }
+    taglineEl.appendChild(line);
+  });
+  document.getElementById("homeBadge").textContent = CONFIG.appName;
 
-  const hostCopyOn = CONFIG.cloudinary.cloudName !== "" && CONFIG.cloudinary.uploadPreset !== "";
+  const hostCopyOn = CONFIG.cloudinary.cloudName !== "" && CONFIG.cloudinary.uploadPresets.length > 0;
   if (hostCopyOn) {
     document.getElementById("privacyHint").textContent =
-      "We'll ask to use your camera. A copy of your photo strip will be shared with the event host.";
+      "We'll ask to use your camera. A copy of your photo will be shared with the event host.";
   }
 
   // ===== Send a copy of the strip to the host's Cloudinary =====
@@ -423,20 +444,22 @@
     }
     const statusEl = document.getElementById("uploadStatus");
     statusEl.textContent = "Sending a copy to the host...";
-    const form = new FormData();
-    form.append("file", blob, "strip.jpg");
-    form.append("upload_preset", CONFIG.cloudinary.uploadPreset);
-    try {
-      const url = "https://api.cloudinary.com/v1_1/" + CONFIG.cloudinary.cloudName + "/image/upload";
-      const res = await fetch(url, { method: "POST", body: form });
-      if (res.ok) {
-        statusEl.textContent = "Copy sent to the host \u2713";
-      } else {
-        statusEl.textContent = "Couldn't send a copy to the host, but you can still save your photo.";
+    const url = "https://api.cloudinary.com/v1_1/" + CONFIG.cloudinary.cloudName + "/image/upload";
+    for (const preset of CONFIG.cloudinary.uploadPresets) {
+      const form = new FormData();
+      form.append("file", blob, "photobooth.jpg");
+      form.append("upload_preset", preset);
+      try {
+        const res = await fetch(url, { method: "POST", body: form });
+        if (res.ok) {
+          statusEl.textContent = "Copy sent to the host \u2713";
+          return;
+        }
+      } catch (err) {
+        // network problem: try the next preset
       }
-    } catch (err) {
-      statusEl.textContent = "Couldn't send a copy to the host, but you can still save your photo.";
     }
+    statusEl.textContent = "Couldn't send a copy to the host, but you can still save your photo.";
   }
 
   // ===== Build the design picker + preload the frame images =====
