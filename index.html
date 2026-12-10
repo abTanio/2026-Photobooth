@@ -289,11 +289,12 @@
   <p id="printingText"></p>
   <div class="row after-print">
     <button class="btn" id="saveBtn">Save photo</button>
+    <button class="btn ghost" id="shareBtn" style="display:none">Share</button>
     <button class="btn ghost" id="retakeBtn">Retake</button>
     <button class="btn ghost" id="homeBtn">Change design</button>
   </div>
   <p class="hint after-print" id="uploadStatus"></p>
-  <p class="hint after-print" id="saveHint">Tap your photo to see it bigger. If saving doesn't work, press and hold the photo, then tap "Save Image".</p>
+  <p class="hint after-print" id="saveHint">Tap your photo to see it bigger. If saving doesn't work, press and hold the photo, then tap "Save Image" or "Download image".</p>
 </section>
 
 <div class="lightbox" id="lightbox"><img id="lightboxImg" alt="Your photobooth picture, full size"></div>
@@ -781,32 +782,61 @@
   }
 
   // ===== Saving =====
+  // iPhone/iPad: the share sheet has "Save Image" (goes to Photos)
+  // Android/computer: a normal download works best (goes to Downloads / Gallery)
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+  function makePhotoFile() {
+    const fileName = "photobooth-" + Date.now() + ".jpg";
+    return new File([finalBlob], fileName, { type: "image/jpeg" });
+  }
+
+  function canShareFile(file) {
+    return navigator.canShare && navigator.canShare({ files: [file] });
+  }
+
+  function downloadPhoto(file) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(file);
+    link.download = file.name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+
+  async function sharePhoto(file) {
+    try {
+      await navigator.share({ files: [file], title: CONFIG.eventName });
+    } catch (err) {
+      if (err.name !== "AbortError") {
+        downloadPhoto(file);
+      }
+    }
+  }
+
   async function savePhoto() {
     if (!finalBlob) {
       return;
     }
-    const fileName = "photobooth-" + Date.now() + ".jpg";
-    const file = new File([finalBlob], fileName, { type: "image/jpeg" });
-
-    // On phones: open the share sheet ("Save Image" / "Save to Photos")
-    if (navigator.canShare && navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title: CONFIG.eventName });
-        return;
-      } catch (err) {
-        if (err.name === "AbortError") {
-          return; // user closed the share sheet
-        }
+    const file = makePhotoFile();
+    if (isIOS && canShareFile(file)) {
+      await sharePhoto(file);
+    } else {
+      downloadPhoto(file);
+      const status = document.getElementById("uploadStatus");
+      if (!isIOS) {
+        status.textContent = "Saved! Check your Downloads or Gallery.";
       }
     }
+  }
 
-    // Fallback: normal download
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(finalBlob);
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+  // Separate Share button (send straight to Messenger, IG, etc.)
+  async function shareOnly() {
+    if (!finalBlob) {
+      return;
+    }
+    await sharePhoto(makePhotoFile());
   }
 
   // ===== Button events =====
@@ -868,6 +898,14 @@
 
   shutter.addEventListener("click", takePhotos);
   document.getElementById("saveBtn").addEventListener("click", savePhoto);
+  document.getElementById("shareBtn").addEventListener("click", shareOnly);
+  // Show the Share button only on Android/other phones that support sharing photos
+  if (!isIOS && navigator.canShare) {
+    const testFile = new File([new Blob(["x"], { type: "image/jpeg" })], "test.jpg", { type: "image/jpeg" });
+    if (navigator.canShare({ files: [testFile] })) {
+      document.getElementById("shareBtn").style.display = "";
+    }
+  }
   document.getElementById("retakeBtn").addEventListener("click", function () {
     document.getElementById("uploadStatus").textContent = "";
     show("booth");
